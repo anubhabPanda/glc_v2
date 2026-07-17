@@ -6,18 +6,41 @@ import base64
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from glc.voice.stt import STTError, transcribe
 
 router = APIRouter()
 
+# Maximum input size limits
+MAX_AUDIO_B64_LENGTH = 20_000_000  # ~15MB base64 = ~11MB audio (~1 hour at 24kbps)
+MAX_MIME_LENGTH = 50  # Reasonable MIME type length
+
 
 class TranscribeRequest(BaseModel):
-    audio_b64: str
-    mime: str = "audio/wav"
+    audio_b64: str = Field(..., max_length=MAX_AUDIO_B64_LENGTH)
+    mime: str = Field(default="audio/wav", max_length=MAX_MIME_LENGTH)
     agent: str | None = None
     prefer: Literal["default", "local", "streaming"] = "default"
+
+    @field_validator("audio_b64")
+    @classmethod
+    def validate_base64_size(cls, v: str) -> str:
+        """Validate base64 and check decoded size doesn't exceed limit."""
+        if not v:
+            raise ValueError("audio_b64 cannot be empty")
+
+        # Estimate decoded size (base64 is ~4/3 of original)
+        estimated_decoded_size = len(v) * 3 // 4
+        max_decoded_size = 15_000_000  # 15MB decoded audio limit
+
+        if estimated_decoded_size > max_decoded_size:
+            raise ValueError(
+                f"audio_b64 decodes to ~{estimated_decoded_size:,} bytes, "
+                f"exceeds limit of {max_decoded_size:,} bytes (~15MB)"
+            )
+
+        return v
 
 
 class TranscribeResponse(BaseModel):

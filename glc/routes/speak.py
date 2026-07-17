@@ -5,16 +5,20 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from glc.voice.tts import TTSError, synthesize
 
 router = APIRouter()
 
+# Maximum input size limits
+MAX_TEXT_LENGTH = 50_000  # 50K characters (~10-15 minutes of audio)
+MAX_VOICE_ID_LENGTH = 100  # Reasonable voice ID length
+
 
 class SpeakRequest(BaseModel):
-    text: str
-    voice_id: str | None = None
+    text: str = Field(..., max_length=MAX_TEXT_LENGTH)
+    voice_id: str | None = Field(default=None, max_length=MAX_VOICE_ID_LENGTH)
     agent: str | None = None
     prefer: Literal["default", "quality", "streaming", "realtime", "fallback"] = "default"
 
