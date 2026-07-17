@@ -46,8 +46,8 @@ class ChatRequest(BaseModel):
     system: str | list[CacheableSystemBlock] | None = None
     provider: str | None = None
     model: str | None = None
-    max_tokens: int = 2048
-    temperature: float = 0.7
+    max_tokens: int = Field(default=2048, ge=1, le=128000)  # NEW-BUG-3 FIX: Hard cap at 128K
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)  # NEW-BUG-3 FIX: Valid range only
     stream: bool = False
 
     # New in V2:
@@ -68,6 +68,16 @@ class ChatRequest(BaseModel):
     # but does not validate them against any whitelist.
     agent: str | None = None
     session: str | None = None
+
+    # NEW-BUG-3 FIX: Validate tools array size and temperature at model level
+    def model_post_init(self, __context) -> None:
+        MAX_TOOLS = 500  # Reasonable limit for tool definitions
+
+        if self.tools and len(self.tools) > MAX_TOOLS:
+            raise ValueError(
+                f"Tools array size {len(self.tools)} exceeds maximum of {MAX_TOOLS}. "
+                f"Large tool sets may exceed provider context windows."
+            )
 
 
 class RouterDecision(BaseModel):
